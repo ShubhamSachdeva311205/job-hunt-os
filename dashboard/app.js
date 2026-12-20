@@ -31,7 +31,18 @@ async function api(path, opts = {}) {
   return res.json();
 }
 
-function renderBars(containerId, items, colorVar = "var(--viz-slate)", labelKey = "label") {
+const PALETTE = [
+  "var(--viz-indigo)",
+  "var(--viz-emerald)",
+  "var(--viz-amber)",
+  "var(--viz-sky)",
+  "var(--viz-violet)",
+  "var(--viz-teal)",
+  "var(--viz-rose)",
+  "var(--viz-slate)",
+];
+
+function renderBars(containerId, items, colorVar = "var(--viz-indigo)", labelKey = "label", multiColor = false) {
   const el = $(containerId);
   if (!items || !items.length) {
     el.innerHTML = `<span class="muted">No data yet</span>`;
@@ -39,16 +50,55 @@ function renderBars(containerId, items, colorVar = "var(--viz-slate)", labelKey 
   }
   const max = Math.max(...items.map((x) => x.count), 1);
   el.innerHTML = items
-    .map((x) => {
+    .map((x, idx) => {
       const pct = Math.max(2, Math.round((x.count / max) * 100));
+      const fill = multiColor ? PALETTE[idx % PALETTE.length] : colorVar;
       return `
         <div class="bar-row">
           <span class="bar-label" title="${esc(x[labelKey])}">${esc(x[labelKey])}</span>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${colorVar}"></div></div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${fill}"></div></div>
           <span class="bar-num">${x.count}</span>
         </div>`;
     })
     .join("");
+}
+
+function renderDonut(containerId, items, colors = PALETTE) {
+  const el = $(containerId);
+  const filtered = (items || []).filter((x) => x.count > 0);
+  const total = filtered.reduce((s, x) => s + x.count, 0);
+  if (!total) {
+    el.innerHTML = `<span class="muted">No data yet</span>`;
+    return;
+  }
+  const r = 42, c = 2 * Math.PI * r;
+  let offset = 0;
+  const segs = filtered
+    .map((x, i) => {
+      const len = (x.count / total) * c;
+      const seg = `<circle cx="56" cy="56" r="${r}" fill="none" stroke="${colors[i % colors.length]}" stroke-width="14" stroke-dasharray="${len} ${c - len}" stroke-dashoffset="${-offset}" transform="rotate(-90 56 56)"><title>${esc(x.label)}: ${x.count}</title></circle>`;
+      offset += len;
+      return seg;
+    })
+    .join("");
+  const legend = filtered
+    .slice(0, 6)
+    .map(
+      (x, i) => `
+      <div class="legend-row">
+        <span class="legend-left"><span class="legend-dot" style="background:${colors[i % colors.length]}"></span>${esc(x.label)}</span>
+        <span class="mono">${x.count}</span>
+      </div>`
+    )
+    .join("");
+  el.innerHTML = `
+    <div class="donut-wrap">
+      <svg width="112" height="112" viewBox="0 0 112 112" role="img" aria-label="Distribution donut">
+        ${segs}
+        <text x="56" y="60" text-anchor="middle" font-size="14" font-weight="600" fill="#111">${total}</text>
+      </svg>
+      <div class="donut-legend">${legend}</div>
+    </div>`;
 }
 
 function renderTimeline(items) {
@@ -67,7 +117,7 @@ function renderTimeline(items) {
       const rx = pad + i * (barW + 4);
       const ry = h - pad - bh;
       return `<g>
-        <rect x="${rx}" y="${ry}" width="${barW}" height="${bh}" rx="2" fill="var(--viz-sage)">
+        <rect x="${rx}" y="${ry}" width="${barW}" height="${bh}" rx="2" fill="var(--viz-emerald)">
           <title>${esc(x.date)}: ${x.count} applied</title>
         </rect>
         <text x="${rx + barW / 2}" y="${h - 5}" text-anchor="middle" font-size="9" fill="#666">${esc(x.date.slice(5))}</text>
@@ -98,9 +148,9 @@ async function loadAnalytics() {
   const a = await api("/api/analytics");
   const k = a.kpis;
   $("kpi-total").textContent = k.total;
-  $("kpi-today").textContent = `+${k.today_discovered} discovered today`;
+  $("kpi-today").textContent = `${k.original_count} original + ${k.discovered_count} discovered`;
   $("kpi-applied").textContent = k.applied;
-  $("kpi-response").textContent = `${k.response_rate_pct}% response rate`;
+  $("kpi-response").textContent = `${k.applied}/${k.total} · ${k.response_rate_pct}% response`;
   $("kpi-further").textContent = k.further_rounds;
   $("kpi-rejected").textContent = k.rejected;
   $("kpi-offers").textContent = k.offers;
@@ -108,12 +158,16 @@ async function loadAnalytics() {
   $("kpi-deadlines").textContent = k.pending_deadlines;
   $("kpi-referrals").textContent = `${k.referral_jobs} referral-tagged jobs`;
 
-  renderBars("chart-funnel", a.funnel, "var(--viz-slate)", "stage");
+  renderBars("chart-funnel", a.funnel, "var(--viz-indigo)", "stage", true);
+  renderDonut("chart-status-donut", a.by_status);
   renderTimeline(a.applied_timeline);
-  renderBars("chart-roles", a.by_role, "var(--viz-steel)");
-  renderBars("chart-salary", a.salary_buckets, "var(--viz-ochre)");
-  renderBars("chart-companies", a.by_company_top.slice(0, 8), "var(--viz-slate)");
-  renderBars("chart-ats", a.by_ats.slice(0, 8), "var(--viz-stone)");
+  renderBars("chart-roles", a.by_role, "var(--viz-sky)", "label", true);
+  renderDonut("chart-remote-donut", a.by_remote, ["var(--viz-teal)", "var(--viz-indigo)"]);
+  renderBars("chart-fit", a.fit_buckets, "var(--viz-violet)", "label", true);
+  renderBars("chart-salary", a.salary_buckets, "var(--viz-amber)", "label", true);
+  renderBars("chart-priority", a.by_priority, "var(--viz-emerald)", "label", true);
+  renderBars("chart-companies", a.by_company_top.slice(0, 8), "var(--viz-indigo)");
+  renderBars("chart-ats", a.by_ats.slice(0, 8), "var(--viz-teal)");
 
   // Deadlines
   const dlBox = $("deadlines-list");
@@ -346,7 +400,7 @@ $("btn-sync-feed").addEventListener("click", async () => {
 });
 $("btn-sync-gmail").addEventListener("click", async () => {
   showBanner("Scanning Gmail IMAP for rejections, assessments & interviews…");
-  const r = await api("/api/sync/gmail", { method: "POST", body: JSON.stringify({ use_llm: false }) });
+  const r = await api("/api/sync/gmail", { method: "POST", body: JSON.stringify({ use_llm: true }) });
   showBanner(r.ok ? `Gmail synced: ${r.synced} events, ${r.status_updates} status updates, ${r.deadlines_added} deadlines.` : `Gmail sync error: ${r.error}`);
   loadAnalytics();
   loadJobs();

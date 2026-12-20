@@ -146,14 +146,21 @@ def sync_gmail_updates(days_back: int = 21, use_llm: bool = True) -> Dict[str, A
             recv_date = msg.get("Date", "")
             body = _extract_body(msg)
 
-            # Fast pre-filter: must look job/recruiter related or match a tracked company
+            # Match by company AND best job-title keyword overlap (prevents matching wrong role at same company!)
             hay = f"{sender} {subject}".lower()
+            hay_body = f"{subject} {body[:800]}".lower()
+            company_matches: List[Dict[str, Any]] = [
+                j for j in tracked_jobs if len(j["company"]) >= 4 and j["company"].lower() in hay
+            ]
             matched_job: Optional[Dict[str, Any]] = None
-            for j in tracked_jobs:
-                cl = j["company"].lower()
-                if len(cl) >= 4 and cl in hay:
-                    matched_job = j
-                    break
+            if company_matches:
+                def _title_score(j: Dict[str, Any]) -> tuple[int, int]:
+                    tokens = [t for t in re.findall(r"[a-z]{3,}", (j.get("job_title") or "").lower()) if t not in ("and", "the", "for", "with")]
+                    overlap = sum(1 for t in set(tokens) if t in hay_body)
+                    applied_bonus = 1 if j.get("application_status") in ("Applied", "Assessment", "Interview", "Offer") else 0
+                    return (overlap, applied_bonus)
+                company_matches.sort(key=_title_score, reverse=True)
+                matched_job = company_matches[0]
 
             if not matched_job and not any(
                 k in hay for k in ("application", "interview", "assessment", "career", "recruiting", "talent", "greenhouse", "lever", "ashby", "workday")
@@ -224,13 +231,22 @@ def sync_gmail_updates(days_back: int = 21, use_llm: bool = True) -> Dict[str, A
                         )
                         status_updates += 1
 
-            # Create Pending deadline for interviews/assessments
+            # Create or enrich existing Pending deadline (deduplicated by job_uid + stage so follow-up emails enrich instead of duplicate)
             if cls in ("Assessment", "Interview", "Offer"):
                 exists_dl = conn.execute(
-                    "SELECT 1 FROM deadlines WHERE company = ? AND title = ?",
-                    (company_name, subject[:140]),
+                    "SELECT id, action_url, due_date, notes FROM deadlines WHERE (job_uid = ? OR LOWER(company) = LOWER(?)) AND stage = ?",
+                    (matched_job["job_uid"] if matched_job else "", company_name, cls),
                 ).fetchone()
-                if not exists_dl:
+                if exists_dl:
+                    # Enrich existing deadline if new email has a due date or extra link
+                    new_due = exists_dl["due_date"] or deadline_date
+                    new_url = exists_dl["action_url"] or action_url
+                    extra_note = f"{exists_dl['notes']} | Follow-up: {subject[:80]}".strip(" |")
+                    conn.execute(
+                        "UPDATE deadlines SET due_date = ?, action_url = ?, notes = ?, updated_at = ? WHERE id = ?",
+                        (new_due, new_url, extra_note[:400], now, exists_dl["id"]),
+                    )
+                else:
                     conn.execute(
                         """
                         INSERT INTO deadlines (

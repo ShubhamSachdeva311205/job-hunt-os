@@ -7,13 +7,15 @@
   --border: #e5e5e5;
   --border-strong: #cccccc;
   --hover: #f3f3f3;
-  /* Subtle muted palette ONLY for visualizations */
+  /* Modern, crisp palette ONLY for visualizations (keeps UI chrome ultra-minimal monochrome) */
+  --viz-indigo: #4f46e5;
+  --viz-emerald: #10b981;
+  --viz-amber: #f59e0b;
+  --viz-rose: #e11d48;
+  --viz-violet: #7c3aed;
+  --viz-sky: #0284c7;
+  --viz-teal: #0d9488;
   --viz-slate: #475569;
-  --viz-sage: #5b7c68;
-  --viz-ochre: #9a7b4f;
-  --viz-rust: #8f5656;
-  --viz-steel: #64748b;
-  --viz-stone: #a3a3a3;
 }
 
 * { box-sizing: border-box; }
@@ -168,6 +170,12 @@ body {
 .bar-track { height: 8px; background: #f0f0f0; border-radius: 2px; overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 2px; transition: width 0.25s ease; }
 .bar-num { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-muted); font-family: ui-monospace, monospace; font-size: 11.5px; }
+
+.donut-wrap { display: flex; align-items: center; gap: 16px; }
+.donut-legend { display: flex; flex-direction: column; gap: 5px; flex: 1; font-size: 12px; }
+.legend-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.legend-left { display: flex; align-items: center; gap: 6px; }
+.legend-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; }
 
 /* Filters */
 .filters-grid {

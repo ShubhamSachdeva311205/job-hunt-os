@@ -25,18 +25,17 @@ SERVER_PORT = int(os.environ.get("JOB_HUNT_PORT", "8787"))
 
 # Dual-tier local Ollama configuration (Apple M2 Pro 16 GB unified memory)
 OLLAMA_BASE_URL = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
-# Fast tier: bulk triage, title/location/role classification
+# Fast tier: bulk triage, title/location/role classification (gold standard for 16GB M2 Pro)
 FAST_MODEL_CANDIDATES = [
     os.environ.get("JOB_HUNT_FAST_MODEL", ""),
     "qwen3.5:9b",
+    "qwen3:8b",
     "qwen2.5-coder:7b",
-    "gemma4:e4b",
 ]
 # Deep tier: complex JD scoring, startup CTC evaluation, Gmail interview/deadline extraction
 DEEP_MODEL_CANDIDATES = [
     os.environ.get("JOB_HUNT_DEEP_MODEL", ""),
-    "qwen3:14b",
-    "qwen2.5-coder:14b",
+    "gemma4:12b",
     "deepseek-r1:14b",
     "gemma4:e4b",
     "qwen3.5:9b",

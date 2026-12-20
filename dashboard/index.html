@@ -62,14 +62,18 @@
       </div>
     </section>
 
-    <!-- Minimal Visualizations (Subtle muted colors only inside charts) -->
+    <!-- Minimal Visualizations (Crisp modern palette reserved strictly for charts) -->
     <section class="charts-grid" aria-label="Analytics visualizations">
       <div class="panel">
         <div class="panel-head"><h2>Pipeline Funnel</h2><span class="muted">Conversion</span></div>
         <div id="chart-funnel" class="chart-box"></div>
       </div>
       <div class="panel">
-        <div class="panel-head"><h2>Applications Over Time</h2><span class="muted">Daily count</span></div>
+        <div class="panel-head"><h2>Status Breakdown</h2><span class="muted">Donut</span></div>
+        <div id="chart-status-donut" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Applications Over Time</h2><span class="muted">Daily velocity</span></div>
         <div id="chart-timeline" class="chart-box"></div>
       </div>
       <div class="panel">
@@ -77,8 +81,20 @@
         <div id="chart-roles" class="chart-box"></div>
       </div>
       <div class="panel">
+        <div class="panel-head"><h2>Remote vs. Pan-India</h2><span class="muted">Location split</span></div>
+        <div id="chart-remote-donut" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Fit Score Distribution</h2><span class="muted">Match quality</span></div>
+        <div id="chart-fit" class="chart-box"></div>
+      </div>
+      <div class="panel">
         <div class="panel-head"><h2>Compensation (LPA)</h2><span class="muted">Startup rule: ≥20 / 15+</span></div>
         <div id="chart-salary" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Priority Tiers</h2><span class="muted">P1 / P2 / P3</span></div>
+        <div id="chart-priority" class="chart-box"></div>
       </div>
       <div class="panel">
         <div class="panel-head"><h2>Top Companies</h2><span class="muted">Openings tracked</span></div>

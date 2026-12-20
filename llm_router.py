@@ -23,7 +23,8 @@ class DualTierLLMRouter:
 
     def _detect_models(self) -> List[str]:
         try:
-            resp = httpx.get(f"{self.base_url}/api/tags", timeout=3.0)
+            with httpx.Client(trust_env=False, timeout=3.0) as client:
+                resp = client.get(f"{self.base_url}/api/tags")
             if resp.status_code == 200:
                 data = resp.json()
                 return [m.get("name", "") for m in data.get("models", []) if m.get("name")]
@@ -68,17 +69,17 @@ class DualTierLLMRouter:
         if not model:
             return None
         try:
-            resp = httpx.post(
-                f"{self.base_url}/api/generate",
-                json={
-                    "model": model,
-                    "prompt": prompt,
-                    "stream": False,
-                    "format": "json",
-                    "options": {"temperature": 0.1, "num_predict": 400},
-                },
-                timeout=timeout,
-            )
+            with httpx.Client(trust_env=False, timeout=timeout) as client:
+                resp = client.post(
+                    f"{self.base_url}/api/generate",
+                    json={
+                        "model": model,
+                        "prompt": prompt,
+                        "stream": False,
+                        "format": "json",
+                        "options": {"temperature": 0.1, "num_predict": 400},
+                    },
+                )
             if resp.status_code != 200:
                 return None
             raw = (resp.json().get("response") or "").strip()

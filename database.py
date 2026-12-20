@@ -692,10 +692,26 @@ def get_analytics(db_path: Path = DB_PATH) -> Dict[str, Any]:
     watchlist_jobs = conn.execute("SELECT COUNT(*) FROM jobs WHERE is_watchlist = 1").fetchone()[0]
     pending_deadlines = conn.execute("SELECT COUNT(*) FROM deadlines WHERE status = 'Pending'").fetchone()[0]
     today_discovered = conn.execute("SELECT COUNT(*) FROM jobs WHERE discovered_date = ?", (date.today().isoformat(),)).fetchone()[0]
+    original_count = conn.execute("SELECT COUNT(*) FROM jobs WHERE source = 'feed'").fetchone()[0]
+    discovered_count = conn.execute("SELECT COUNT(*) FROM jobs WHERE source != 'feed'").fetchone()[0]
 
     by_status = [
         {"label": r[0], "count": r[1]}
         for r in conn.execute("SELECT application_status, COUNT(*) FROM jobs GROUP BY application_status ORDER BY 2 DESC").fetchall()
+    ]
+    by_priority = [
+        {"label": (r[0] or "Other").split(" - ")[0], "count": r[1]}
+        for r in conn.execute("SELECT priority_tier, COUNT(*) FROM jobs GROUP BY priority_tier ORDER BY 1 ASC").fetchall()
+    ]
+    by_remote = [
+        {"label": "Remote / Global", "count": conn.execute("SELECT COUNT(*) FROM jobs WHERE is_remote = 1").fetchone()[0]},
+        {"label": "On-site / Hybrid India", "count": conn.execute("SELECT COUNT(*) FROM jobs WHERE is_remote = 0").fetchone()[0]},
+    ]
+    fit_buckets = [
+        {"label": "90–100 (Top)", "count": conn.execute("SELECT COUNT(*) FROM jobs WHERE fit_score >= 90").fetchone()[0]},
+        {"label": "80–89 (Strong)", "count": conn.execute("SELECT COUNT(*) FROM jobs WHERE fit_score >= 80 AND fit_score < 90").fetchone()[0]},
+        {"label": "70–79 (Good)", "count": conn.execute("SELECT COUNT(*) FROM jobs WHERE fit_score >= 70 AND fit_score < 80").fetchone()[0]},
+        {"label": "< 70", "count": conn.execute("SELECT COUNT(*) FROM jobs WHERE fit_score < 70").fetchone()[0]},
     ]
     by_role = [
         {"label": r[0] or "Other", "count": r[1]}
@@ -769,6 +785,8 @@ def get_analytics(db_path: Path = DB_PATH) -> Dict[str, Any]:
             "watchlist_jobs": watchlist_jobs,
             "pending_deadlines": pending_deadlines,
             "today_discovered": today_discovered,
+            "original_count": original_count,
+            "discovered_count": discovered_count,
             "response_rate_pct": round((further_rounds + rejected) / applied * 100, 1) if applied else 0.0,
         },
         "funnel": [
@@ -778,6 +796,9 @@ def get_analytics(db_path: Path = DB_PATH) -> Dict[str, Any]:
             {"stage": "Offers", "count": offers},
         ],
         "by_status": by_status,
+        "by_priority": by_priority,
+        "by_remote": by_remote,
+        "fit_buckets": fit_buckets,
         "by_role": by_role,
         "by_ats": by_ats,
         "by_source": by_source,
