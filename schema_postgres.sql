@@ -118,6 +118,21 @@ CREATE TABLE IF NOT EXISTS daily_runs (
     summary TEXT DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS deep_tasks (
+    id SERIAL PRIMARY KEY,
+    job_uid TEXT REFERENCES jobs(job_uid) ON DELETE SET NULL,
+    task_type TEXT NOT NULL, -- jd_score | email_parse | form_answer | creative_draft
+    prompt TEXT NOT NULL,
+    payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status TEXT NOT NULL DEFAULT 'pending', -- pending | completed | applied | failed
+    model_used TEXT DEFAULT '',
+    result_json JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ
+);
+
+CREATE INDEX IF NOT EXISTS idx_deep_tasks_status ON deep_tasks (status);
+
 CREATE INDEX IF NOT EXISTS idx_jobs_company ON jobs (LOWER(company));
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs (application_status);
 CREATE INDEX IF NOT EXISTS idx_jobs_role ON jobs (role_track);

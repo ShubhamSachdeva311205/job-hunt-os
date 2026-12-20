@@ -183,6 +183,19 @@ def init_db(db_path: Path = DB_PATH) -> None:
             summary TEXT DEFAULT ''
         );
 
+        CREATE TABLE IF NOT EXISTS deep_tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_uid TEXT,
+            task_type TEXT NOT NULL,
+            prompt TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL DEFAULT 'pending',
+            model_used TEXT DEFAULT '',
+            result_json TEXT,
+            created_at TEXT NOT NULL,
+            completed_at TEXT DEFAULT ''
+        );
+
         CREATE INDEX IF NOT EXISTS idx_jobs_company ON jobs (company COLLATE NOCASE);
         CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs (application_status);
         CREATE INDEX IF NOT EXISTS idx_jobs_role ON jobs (role_track);
@@ -192,6 +205,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
         CREATE INDEX IF NOT EXISTS idx_jobs_watchlist ON jobs (is_watchlist);
         CREATE INDEX IF NOT EXISTS idx_jobs_url ON jobs (apply_url);
         CREATE INDEX IF NOT EXISTS idx_submissions_uid ON submissions (job_uid);
+        CREATE INDEX IF NOT EXISTS idx_deep_tasks_status ON deep_tasks (status);
         """
     )
 
@@ -810,6 +824,95 @@ def get_analytics(db_path: Path = DB_PATH) -> Dict[str, Any]:
         "recent_emails": recent_emails,
         "recent_runs": recent_runs,
     }
+
+
+def enqueue_deep_task(
+    task_type: str,
+    prompt: str,
+    job_uid: Optional[str] = None,
+    payload: Optional[Dict[str, Any]] = None,
+    db_path: Path = DB_PATH,
+) -> int:
+    """Queue a heavy reasoning task for async Colab GPU processing without blocking."""
+    init_db(db_path)
+    conn = get_conn(db_path)
+    now = utc_now()
+    cur = conn.execute(
+        """
+        INSERT INTO deep_tasks (job_uid, task_type, prompt, payload_json, status, created_at)
+        VALUES (?, ?, ?, ?, 'pending', ?)
+        """,
+        (job_uid, task_type, prompt, json.dumps(payload or {}, ensure_ascii=False), now),
+    )
+    task_id = int(cur.lastrowid)
+    conn.commit()
+    conn.close()
+    return task_id
+
+
+def list_deep_tasks(status: Optional[str] = None, db_path: Path = DB_PATH) -> List[Dict[str, Any]]:
+    init_db(db_path)
+    conn = get_conn(db_path)
+    if status:
+        rows = conn.execute("SELECT * FROM deep_tasks WHERE status = ? ORDER BY id ASC", (status,)).fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM deep_tasks ORDER BY id DESC LIMIT 100").fetchall()
+    conn.close()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["payload"] = json.loads(d.get("payload_json") or "{}")
+        d["result"] = json.loads(d["result_json"]) if d.get("result_json") else None
+        out.append(d)
+    return out
+
+
+def apply_deep_task_results(results: List[Dict[str, Any]], db_path: Path = DB_PATH) -> Dict[str, Any]:
+    """Ingest completed Colab GPU responses and apply them back to jobs/deadlines."""
+    init_db(db_path)
+    conn = get_conn(db_path)
+    now = utc_now()
+    applied_cnt = 0
+    for item in results:
+        tid = item.get("id")
+        res = item.get("result")
+        model = item.get("model_used", "colab-gpu")
+        if not tid or res is None:
+            continue
+        row = conn.execute("SELECT job_uid, task_type FROM deep_tasks WHERE id = ?", (int(tid),)).fetchone()
+        if not row:
+            continue
+        conn.execute(
+            "UPDATE deep_tasks SET status = 'applied', model_used = ?, result_json = ?, completed_at = ? WHERE id = ?",
+            (model, json.dumps(res, ensure_ascii=False), now, int(tid)),
+        )
+        uid = row["job_uid"]
+        ttype = row["task_type"]
+        if uid and ttype == "jd_score" and isinstance(res, dict):
+            conn.execute(
+                """
+                UPDATE jobs SET
+                    fit_score = COALESCE(?, fit_score),
+                    salary_min_lpa = COALESCE(?, salary_min_lpa),
+                    salary_max_lpa = COALESCE(?, salary_max_lpa),
+                    match_rationale = CASE WHEN ? != '' THEN ? ELSE match_rationale END,
+                    updated_at = ?
+                WHERE job_uid = ?
+                """,
+                (
+                    res.get("fit_score"),
+                    res.get("salary_min_lpa"),
+                    res.get("salary_max_lpa"),
+                    str(res.get("rationale") or ""),
+                    str(res.get("rationale") or ""),
+                    now,
+                    uid,
+                ),
+            )
+        applied_cnt += 1
+    conn.commit()
+    conn.close()
+    return {"applied": applied_cnt}
 
 
 def export_new_jobs_to_excel_and_json(db_path: Path = DB_PATH) -> Dict[str, Any]:

@@ -12,10 +12,13 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from config import DASHBOARD_DIR, DB_PATH, SERVER_HOST, SERVER_PORT
 from database import (
+    apply_deep_task_results,
+    enqueue_deep_task,
     export_new_jobs_to_excel_and_json,
     get_analytics,
     get_conn,
     init_db,
+    list_deep_tasks,
     query_jobs,
     sync_from_legacy_feed,
     update_job_status,
@@ -111,6 +114,15 @@ class JobHuntHandler(BaseHTTPRequestHandler):
             rows = [dict(r) for r in conn.execute("SELECT * FROM email_events ORDER BY received_at DESC LIMIT 50").fetchall()]
             conn.close()
             return self._send_json(200, {"items": rows})
+
+        if path == "/api/deep-tasks":
+            return self._send_json(200, {"items": list_deep_tasks(status=qs.get("status"))})
+
+        if path == "/api/deep-tasks/export":
+            pending = list_deep_tasks(status="pending")
+            export_path = Path(__file__).resolve().parent / "deep_tasks_queue.json"
+            export_path.write_text(json.dumps({"tasks": pending}, indent=2, ensure_ascii=False), encoding="utf-8")
+            return self._send_json(200, {"ok": True, "count": len(pending), "path": str(export_path), "tasks": pending})
 
         if path == "/" or not path.startswith("/api/"):
             return self._serve_static(path)
@@ -224,9 +236,23 @@ class JobHuntHandler(BaseHTTPRequestHandler):
         if path == "/api/discover":
             from discovery import run_discovery
             res = run_discovery(
-                target_new=int(body.get("target_new", 120)),
+                target_new=int(body.get("target_new", 150)),
                 use_llm=bool(body.get("use_llm", False)),
             )
+            return self._send_json(200, {"ok": True, **res})
+
+        if path == "/api/deep-tasks/enqueue":
+            tid = enqueue_deep_task(
+                task_type=body.get("task_type", "jd_score"),
+                prompt=body.get("prompt", ""),
+                job_uid=body.get("job_uid"),
+                payload=body.get("payload") or {},
+            )
+            return self._send_json(201, {"ok": True, "id": tid})
+
+        if path == "/api/deep-tasks/complete":
+            results = body.get("results") or []
+            res = apply_deep_task_results(results)
             return self._send_json(200, {"ok": True, **res})
 
         self._send_json(404, {"error": f"Unknown endpoint: {path}"})
