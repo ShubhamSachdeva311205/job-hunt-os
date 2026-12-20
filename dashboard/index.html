@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>job-hunt-os — Minimal Application Tracker</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <h1 class="brand">job-hunt-os</h1>
+      <span id="llm-pill" class="mono-pill">LLM: checking…</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-sync-feed" class="btn">Sync Feed</button>
+      <button id="btn-sync-gmail" class="btn">Sync Gmail</button>
+      <button id="btn-discover" class="btn">Discover Jobs</button>
+      <button id="btn-export-excel" class="btn btn-primary">Sync to Excel</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Toast status bar -->
+    <div id="status-banner" class="banner" hidden role="status" aria-live="polite"></div>
+
+    <!-- KPI Strip -->
+    <section class="kpi-grid" aria-label="Key metrics">
+      <article class="kpi-card"><span class="kpi-label">Tracked</span><strong id="kpi-total" class="kpi-value">—</strong><span id="kpi-today" class="kpi-sub">0 new today</span></article>
+      <article class="kpi-card"><span class="kpi-label">Applied</span><strong id="kpi-applied" class="kpi-value">—</strong><span id="kpi-response" class="kpi-sub">0% response</span></article>
+      <article class="kpi-card"><span class="kpi-label">Further Rounds</span><strong id="kpi-further" class="kpi-value">—</strong><span class="kpi-sub">Assessments &amp; Interviews</span></article>
+      <article class="kpi-card"><span class="kpi-label">Rejections</span><strong id="kpi-rejected" class="kpi-value">—</strong><span class="kpi-sub">Tracked from Gmail/UI</span></article>
+      <article class="kpi-card"><span class="kpi-label">Offers</span><strong id="kpi-offers" class="kpi-value">—</strong><span id="kpi-closed" class="kpi-sub">0 closed</span></article>
+      <article class="kpi-card"><span class="kpi-label">Deadlines</span><strong id="kpi-deadlines" class="kpi-value">—</strong><span id="kpi-referrals" class="kpi-sub">0 referral jobs</span></article>
+    </section>
+
+    <!-- Deadlines, Next Steps & Useful Links -->
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Active Deadlines &amp; Next Steps</h2>
+          <button id="btn-add-deadline" class="btn btn-sm">+ Add Deadline</button>
+        </div>
+        <div id="deadlines-list" class="stack-list"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Referrals &amp; Useful Links</h2>
+          <button id="btn-add-referral" class="btn btn-sm">+ Add Referral</button>
+        </div>
+        <div id="referrals-list" class="stack-list"></div>
+        <div class="divider"></div>
+        <h3 class="subhead">Quick Links</h3>
+        <ul class="links-list">
+          <li><a href="https://app.greenhouse.io/tests/ba83cc124d1eef38bee56431d9542c0f?utm_medium=email&utm_source=TakeHomeTest&utm_source=Automated" target="_blank" rel="noopener">Canonical Written Interview Submission Portal ↗</a></li>
+          <li><a href="https://job-boards.greenhouse.io/canonical/jobs/8379825" target="_blank" rel="noopener">Canonical Graduate SWE Posting (JOB-0056) ↗</a></li>
+          <li><a href="https://careers.ibm.com/en_US/careers/YourApplications" target="_blank" rel="noopener">IBM Careers — Your Applications ↗</a></li>
+          <li><a href="https://www.amazon.jobs/en/" target="_blank" rel="noopener">Amazon Jobs Portal ↗</a></li>
+          <li><a href="https://github.com/ShubhamSachdeva311205/job-hunt-os/issues" target="_blank" rel="noopener">GitHub Repo &amp; Feature Issues (job-hunt-os) ↗</a></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Minimal Visualizations (Subtle muted colors only inside charts) -->
+    <section class="charts-grid" aria-label="Analytics visualizations">
+      <div class="panel">
+        <div class="panel-head"><h2>Pipeline Funnel</h2><span class="muted">Conversion</span></div>
+        <div id="chart-funnel" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Applications Over Time</h2><span class="muted">Daily count</span></div>
+        <div id="chart-timeline" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>By Role Track</h2><span class="muted">Distribution</span></div>
+        <div id="chart-roles" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Compensation (LPA)</h2><span class="muted">Startup rule: ≥20 / 15+</span></div>
+        <div id="chart-salary" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Top Companies</h2><span class="muted">Openings tracked</span></div>
+        <div id="chart-companies" class="chart-box"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>By ATS / Source</h2><span class="muted">Portals</span></div>
+        <div id="chart-ats" class="chart-box"></div>
+      </div>
+    </section>
+
+    <!-- Multi-Faceted Job Explorer -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Jobs Explorer <span id="jobs-count" class="muted"></span></h2>
+        <button id="btn-reset-filters" class="btn btn-sm">Reset Filters</button>
+      </div>
+
+      <div class="filters-grid">
+        <input id="f-q" type="search" placeholder="Search company, role, location, skill, JOB-UID…" aria-label="Search jobs" />
+        <select id="f-role" aria-label="Filter by role"><option value="">All Roles</option></select>
+        <select id="f-status" aria-label="Filter by status"><option value="">All Statuses</option></select>
+        <input id="f-location" type="text" placeholder="Location (e.g. Bengaluru, Remote)" aria-label="Filter by location" />
+        <input id="f-company" type="text" placeholder="Company (e.g. Anthropic, Visa)" aria-label="Filter by company" />
+        <select id="f-salary" aria-label="Minimum salary">
+          <option value="">Any Salary</option>
+          <option value="15">≥ 15 LPA</option>
+          <option value="20">≥ 20 LPA</option>
+          <option value="25">≥ 25 LPA</option>
+        </select>
+        <select id="f-type" aria-label="Company type">
+          <option value="">All Company Types</option>
+          <option value="Startup">Startup</option>
+          <option value="Big Tech">Big Tech</option>
+          <option value="Enterprise">Enterprise</option>
+        </select>
+        <select id="f-ats" aria-label="Filter by ATS"><option value="">All ATS / Sources</option></select>
+        <select id="f-sort" aria-label="Sort jobs">
+          <option value="fit_desc">Sort: Best Fit &amp; Referrals</option>
+          <option value="newest">Sort: Newest Discovered</option>
+          <option value="salary_desc">Sort: Highest Salary</option>
+          <option value="applied_desc">Sort: Recently Applied</option>
+          <option value="company_asc">Sort: Company A–Z</option>
+        </select>
+      </div>
+
+      <div class="toggles-row">
+        <label class="toggle-chip"><input id="f-referral" type="checkbox" /> Referrals Only (Intel / Walmart / Visa)</label>
+        <label class="toggle-chip"><input id="f-watchlist" type="checkbox" /> Watchlist Only (Anthropic / Qualcomm / BlackRock / Visa…)</label>
+        <label class="toggle-chip"><input id="f-remote" type="checkbox" /> Remote / Global India-Eligible Only</label>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>UID</th>
+              <th>Company</th>
+              <th>Role</th>
+              <th>Track</th>
+              <th>Location</th>
+              <th>Salary</th>
+              <th>Fit</th>
+              <th>Status</th>
+              <th>Links</th>
+            </tr>
+          </thead>
+          <tbody id="jobs-tbody"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <button id="btn-prev" class="btn btn-sm">← Prev</button>
+        <span id="page-info" class="muted"></span>
+        <button id="btn-next" class="btn btn-sm">Next →</button>
+      </div>
+    </section>
+
+    <!-- Recent Gmail Events -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Recent Gmail Replies &amp; Events</h2>
+        <span class="muted">Auto-parsed via IMAP</span>
+      </div>
+      <div id="emails-list" class="stack-list"></div>
+    </section>
+  </main>
+
+  <!-- Native Dialog: Job Detail & Filled Form Receipt -->
+  <dialog id="job-dialog" class="modal">
+    <div class="modal-head">
+      <div>
+        <h2 id="dlg-title">Job Details</h2>
+        <p id="dlg-meta" class="muted"></p>
+      </div>
+      <button id="dlg-close" class="btn btn-sm" aria-label="Close">✕</button>
+    </div>
+    <div id="dlg-body" class="modal-body"></div>
+  </dialog>
+
+  <!-- Native Dialog: Add Deadline -->
+  <dialog id="deadline-dialog" class="modal">
+    <div class="modal-head">
+      <h2>Add Deadline / Next Step</h2>
+      <button id="dl-close" class="btn btn-sm" aria-label="Close">✕</button>
+    </div>
+    <form id="deadline-form" class="modal-form">
+      <label>Company <input name="company" required placeholder="e.g. Canonical" /></label>
+      <label>Title <input name="title" required placeholder="e.g. Written Interview / OA" /></label>
+      <label>Stage
+        <select name="stage">
+          <option value="Assessment">Assessment</option>
+          <option value="Interview">Interview</option>
+          <option value="Offer">Offer</option>
+        </select>
+      </label>
+      <label>Due Date <input name="due_date" type="date" /></label>
+      <label>Action / Submission URL <input name="action_url" type="url" placeholder="https://..." /></label>
+      <label>Next Steps <textarea name="next_steps" rows="3" placeholder="Key instructions or checklist…"></textarea></label>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">Save Deadline</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Native Dialog: Add Referral -->
+  <dialog id="referral-dialog" class="modal">
+    <div class="modal-head">
+      <h2>Add / Update Referral</h2>
+      <button id="ref-close" class="btn btn-sm" aria-label="Close">✕</button>
+    </div>
+    <form id="referral-form" class="modal-form">
+      <label>Company <input name="company" required placeholder="e.g. Anthropic" /></label>
+      <label>Referrer Name <input name="referrer_name" placeholder="Optional" /></label>
+      <label>Notes <textarea name="notes" rows="2" placeholder="Role preference, referral link, etc."></textarea></label>
+      <div class="modal-actions">
+        <button type="submit" class="btn btn-primary">Save Referral</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>
